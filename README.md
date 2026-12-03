@@ -172,6 +172,7 @@ machine need no key.
 | opencode, Qwen Code, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's **Connect** page writes their config and keeps a backup for Undo |
 | Any OpenAI client | base URL `http://127.0.0.1:8080/v1`, model `kllm` (whatever is running) |
 | Any Anthropic client | `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` |
+| Open WebUI | see [Using kllm with Open WebUI](docs/open-webui.md) |
 
 From your own code it is a normal chat call:
 
