@@ -154,3 +154,28 @@ def test_qwen_code_not_installed_is_refused(home, monkeypatch):
     monkeypatch.setattr(connect.common, "which", lambda name: None)
     with pytest.raises(connect.SetupError):
         connect.setup("qwen-code", "models")
+
+
+def test_aider_config_written_and_undo_restores_original(home, monkeypatch):
+    monkeypatch.setattr(connect.common, "which", lambda name: f"/usr/bin/{name}" if name == "aider" else None)
+    cfg = home / ".aider.conf.yml"
+    original = "# keep my comment\ndark-mode: true\nmodel: gpt-4o\n"
+    cfg.write_text(original, encoding="utf-8")
+    msg = connect.setup("aider", "models", "http://127.0.0.1:8080")
+    assert "Configured" in msg
+    text = cfg.read_text(encoding="utf-8")
+    assert "# keep my comment" in text and "dark-mode: true" in text
+    assert 'openai-api-base: "http://127.0.0.1:8080/v1"' in text
+    assert 'openai-api-key: "sk-kllm-local"' in text
+    assert 'model: "openai/kllm"' in text
+    rows = {r["id"]: r for r in connect.detect(force=True)}
+    assert rows["aider"]["options"][0]["state"] == "on"
+    assert "already" in connect.setup("aider", "models")
+    connect.undo("aider", "models")
+    assert cfg.read_text(encoding="utf-8") == original
+
+
+def test_aider_not_installed_is_refused(home, monkeypatch):
+    monkeypatch.setattr(connect.common, "which", lambda name: None)
+    with pytest.raises(connect.SetupError):
+        connect.setup("aider", "models")

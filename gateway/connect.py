@@ -12,7 +12,8 @@ Setup never loses what the user already has: JSON files are merged key by key, J
 next to their own content, and every write keeps `<file>.kllm-bak-<time>` so Undo puts the file back exactly.
 """
 import json, os, pathlib, re, shutil, subprocess, time, sys
-from . import common
+import yaml
+from . import common, yamledit
 
 _CACHE = {"at": 0, "rows": None}
 BAK = ".kllm-bak-"
@@ -190,13 +191,67 @@ def _qwen_has_kllm(settings):
                for e in ((settings.get("modelProviders") or {}).get("openai") or []))
 
 
+def _aider_has_kllm(cfg):
+    return (isinstance(cfg, dict)
+            and cfg.get("model") == "openai/kllm"
+            and str(cfg.get("openai-api-base") or "").rstrip("/").endswith("/v1"))
+
+
+def _load_yaml_map(p):
+    p = pathlib.Path(p)
+    if not p.exists():
+        return {}
+    raw = p.read_text(encoding="utf-8", errors="replace")
+    if not raw.strip():
+        return {}
+    try:
+        data = yaml.safe_load(raw)
+    except yaml.YAMLError as e:
+        raise SetupError(f"{p} is not valid YAML ({e}). Fix it, or add the settings by hand.")
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise SetupError(f"{p} must contain a YAML mapping at the top level.")
+    return data
+
+
+def _update_yaml_keys(p, updates):
+    """Set top-level scalar keys in a YAML file while preserving comments and other keys, with backup."""
+    p = pathlib.Path(p)
+    have = _load_yaml_map(p)
+    raw = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
+    lines = raw.splitlines()
+    for k, v in updates.items():
+        rendered = f"{k}: {yamledit.scalar(v)}"
+        pat = re.compile(rf"^{re.escape(k)}\s*:")
+        hit = next((i for i, ln in enumerate(lines) if pat.match(ln)), None)
+        if hit is not None:
+            m = re.search(r"(\s+#.*)$", lines[hit])
+            has_quoted_hash = bool(re.search(r"""["'][^"']*#""", lines[hit]))
+            comment = m.group(1) if m and not has_quoted_hash else ""
+            lines[hit] = rendered + comment
+        else:
+            lines.append(rendered)
+    new_text = "\n".join(lines).lstrip("\n") + "\n"
+    try:
+        parsed = yaml.safe_load(new_text) or {}
+    except yaml.YAMLError as e:
+        raise SetupError(f"Could not update {p} safely ({e}). Add the settings by hand.")
+    expected = {**have, **updates}
+    if not isinstance(parsed, dict) or parsed != expected:
+        raise SetupError(f"Could not update {p} safely. Add the settings by hand.")
+    _backup(p)
+    p.write_text(new_text, encoding="utf-8")
+
+
 # ---- per tool -------------------------------------------------------------------------------------------------------
 def _paths():
     h = _home()
     return {"claude_json": h / ".claude.json", "agy_mcp": h / ".gemini" / "antigravity-cli" / "mcp.json",
             "gemini": h / ".gemini" / "settings.json", "codex": h / ".codex" / "config.toml",
             "cursor": h / ".cursor" / "mcp.json", "bin": h / ".local" / "bin",
-            "qwen": h / ".qwen" / "settings.json", "qwen_env": h / ".qwen" / ".env"}
+            "qwen": h / ".qwen" / "settings.json", "qwen_env": h / ".qwen" / ".env",
+            "aider": h / ".aider.conf.yml"}
 
 
 def _opencode_config():
@@ -353,7 +408,20 @@ def detect(force=False):
                           f"kllm provider in {P['qwen']}" if qon else f"adds a kllm provider to {P['qwen']} and selects it",
                           can_setup=bool(qwen) and not qon, can_undo=_has_backup(P["qwen"]))]})
 
-    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Cline, Roo Code, Continue, Aider, Open WebUI: paste the base URL and key"),
+    aider = common.which("aider")
+    acfg = {}
+    try:
+        acfg = _load_yaml_map(P["aider"])
+    except SetupError:
+        pass
+    aon = _aider_has_kllm(acfg)
+    rows.append({"id": "aider", "name": "Aider", "installed": bool(aider), "version": _version(aider) if aider else None,
+                 "command": "aider", "options": [
+                     _opt("models", "Run on kllm's models", "on" if aon else "off" if aider else "missing",
+                          f"kllm settings in {P['aider']}" if aon else f"sets openai-api-base and model in {P['aider']}",
+                          can_setup=bool(aider) and not aon, can_undo=_has_backup(P["aider"]))]})
+
+    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Cline, Roo Code, Continue, Open WebUI: paste the base URL and key"),
                               ("code", "Python and JavaScript", "OpenAI SDK with base_url set to the relay"),
                               ("phone", "Phone through the tunnel", "needs the remote tunnel and a gateway key")):
         rows.append({"id": tid, "name": name, "installed": None, "version": None, "command": None,
@@ -436,6 +504,20 @@ def setup(tool, what="models", relay="http://127.0.0.1:8080"):
             _append_text(P["qwen_env"], f"{QWEN_KEY_ENV}=sk-kllm-local")   # the relay needs no key from this machine
         _write_json(P["qwen"], data)
         return f"Added kllm to {P['qwen']} and selected it. Run `qwen`; /model switches back to your other models."
+    if tool == "aider":
+        if not common.which("aider"):
+            raise SetupError("Aider is not installed: install it first (pip install aider-chat), then press Set up again.")
+        if what != "models":
+            raise SetupError("kllm connects to Aider as a model provider.")
+        data = _load_yaml_map(P["aider"])
+        if _aider_has_kllm(data):
+            return f"{P['aider']} already has the kllm settings."
+        _update_yaml_keys(P["aider"], {
+            "openai-api-base": f"{relay}/v1",
+            "openai-api-key": "sk-kllm-local",
+            "model": "openai/kllm",
+        })
+        return f"Configured kllm in {P['aider']}. Run `aider`."
     if tool in ("agy", "gemini", "cursor"):
         if what != "mcp":
             raise SetupError("This tool runs its own models; kllm joins it as tools over MCP only.")
@@ -496,7 +578,7 @@ def undo(tool, what="models"):
             _undo_file(P["qwen_env"])
         return msg
     p = {"opencode": _opencode_config(), "agy": P["agy_mcp"], "gemini": P["gemini"], "codex": P["codex"],
-         "cursor": P["cursor"]}.get(tool)
+         "cursor": P["cursor"], "aider": P["aider"]}.get(tool)
     if not p:
         raise SetupError(f"Nothing to undo for {tool}.")
     return _undo_file(p)
