@@ -164,12 +164,39 @@ def _opencode_provider(relay):
                                 "limit": {"context": 262144, "output": 32768}}}}
 
 
+QWEN_KEY_ENV = "KLLM_API_KEY"       # Qwen Code reads a provider's key from this variable (set in ~/.qwen/.env)
+
+
+def _default_ctx():
+    """Context window of the default model, for clients that need one up front (falls back to 128K)."""
+    try:
+        key = common.load_config().get("default_model")
+        m = common.resolve_model(key) if key else {}
+        return int(m.get("ctx") or 131072)
+    except Exception:
+        return 131072
+
+
+def _qwen_provider(relay):
+    return {"id": "kllm", "name": "kllm (Kaggle GPU)", "description": "whatever kllm's pool serves; starts a GPU on demand",
+            "envKey": QWEN_KEY_ENV, "baseUrl": f"{relay}/v1",
+            # cold starts take 8 to 10 min and the relay holds the request meanwhile: wait for it
+            "generationConfig": {"timeout": 1800000, "streamIdleTimeoutMs": 1800000, "maxRetries": 1,
+                                 "contextWindowSize": _default_ctx()}}
+
+
+def _qwen_has_kllm(settings):
+    return any(isinstance(e, dict) and e.get("id") == "kllm"
+               for e in ((settings.get("modelProviders") or {}).get("openai") or []))
+
+
 # ---- per tool -------------------------------------------------------------------------------------------------------
 def _paths():
     h = _home()
     return {"claude_json": h / ".claude.json", "agy_mcp": h / ".gemini" / "antigravity-cli" / "mcp.json",
             "gemini": h / ".gemini" / "settings.json", "codex": h / ".codex" / "config.toml",
-            "cursor": h / ".cursor" / "mcp.json", "bin": h / ".local" / "bin"}
+            "cursor": h / ".cursor" / "mcp.json", "bin": h / ".local" / "bin",
+            "qwen": h / ".qwen" / "settings.json", "qwen_env": h / ".qwen" / ".env"}
 
 
 def _opencode_config():
@@ -313,7 +340,20 @@ def detect(force=False):
              f"kllm is in {P['cursor']}" if _kllm_key(cm) else f"adds kllm to {P['cursor']}",
              can_setup=cursor_dir and not _kllm_key(cm), can_undo=_has_backup(P["cursor"]))]})
 
-    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Open WebUI, Continue, LibreChat: paste the base URL and key"),
+    qwen = common.which("qwen")
+    qs = {}
+    try:
+        qs = _load_json(P["qwen"])
+    except SetupError:
+        pass
+    qon = _qwen_has_kllm(qs)
+    rows.append({"id": "qwen-code", "name": "Qwen Code", "installed": bool(qwen), "version": _version(qwen) if qwen else None,
+                 "command": "qwen", "options": [
+                     _opt("models", "Run on kllm's models", "on" if qon else "off" if qwen else "missing",
+                          f"kllm provider in {P['qwen']}" if qon else f"adds a kllm provider to {P['qwen']} and selects it",
+                          can_setup=bool(qwen) and not qon, can_undo=_has_backup(P["qwen"]))]})
+
+    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Cline, Roo Code, Continue, Aider, Open WebUI: paste the base URL and key"),
                               ("code", "Python and JavaScript", "OpenAI SDK with base_url set to the relay"),
                               ("phone", "Phone through the tunnel", "needs the remote tunnel and a gateway key")):
         rows.append({"id": tid, "name": name, "installed": None, "version": None, "command": None,
@@ -380,6 +420,22 @@ def setup(tool, what="models", relay="http://127.0.0.1:8080"):
             return f"{cur} already has the kllm provider."
         _insert_jsonc(cur, ("provider", "kllm"), _opencode_provider(relay))
         return f"Added the kllm provider to {cur}. Run `opencode -m kllm/kllm`."
+    if tool == "qwen-code":
+        if not common.which("qwen"):
+            raise SetupError("Qwen Code is not installed: install it first (npm install -g @qwen-code/qwen-code), then press Set up again.")
+        if what != "models":
+            raise SetupError("kllm connects to Qwen Code as a model provider.")
+        data = _load_json(P["qwen"])
+        if _qwen_has_kllm(data):
+            return f"{P['qwen']} already has the kllm provider."
+        data.setdefault("modelProviders", {}).setdefault("openai", []).append(_qwen_provider(relay))
+        data.setdefault("security", {}).setdefault("auth", {})["selectedType"] = "openai"
+        data.setdefault("model", {})["name"] = "kllm"
+        env = P["qwen_env"].read_text(encoding="utf-8", errors="replace") if P["qwen_env"].exists() else ""
+        if not any(l.startswith(QWEN_KEY_ENV + "=") for l in env.splitlines()):
+            _append_text(P["qwen_env"], f"{QWEN_KEY_ENV}=sk-kllm-local")   # the relay needs no key from this machine
+        _write_json(P["qwen"], data)
+        return f"Added kllm to {P['qwen']} and selected it. Run `qwen`; /model switches back to your other models."
     if tool in ("agy", "gemini", "cursor"):
         if what != "mcp":
             raise SetupError("This tool runs its own models; kllm joins it as tools over MCP only.")
@@ -434,6 +490,11 @@ def undo(tool, what="models"):
             dst.unlink()
             return f"Removed {dst}."
         raise SetupError("claude-kllm was not installed by the panel, so it is left alone.")
+    if tool == "qwen-code":
+        msg = _undo_file(P["qwen"])
+        if _has_backup(P["qwen_env"]):
+            _undo_file(P["qwen_env"])
+        return msg
     p = {"opencode": _opencode_config(), "agy": P["agy_mcp"], "gemini": P["gemini"], "codex": P["codex"],
          "cursor": P["cursor"]}.get(tool)
     if not p:

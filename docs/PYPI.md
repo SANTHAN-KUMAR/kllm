@@ -42,12 +42,15 @@ after that, requests go straight through.
 | Tool | How |
 | --- | --- |
 | Claude Code | `claude-kllm` |
-| opencode, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's Connect page writes their config |
+| opencode, Qwen Code, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's Connect page writes their config |
 | OpenAI clients | base URL `http://127.0.0.1:8080/v1`, model `kllm` |
 | Anthropic clients | `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` |
 
 When a Kaggle notebook nears its 12-hour limit, kllm starts a successor and moves each conversation with its
 prompt cache warm, so long sessions continue. Idle GPUs stop by themselves to save your weekly quota.
+
+The panel's Agents workspace runs Claude Code, opencode, Codex and Antigravity as a team: each session in its own git
+worktree with checkpoints, an approvals inbox, guardrails that refuse `rm -rf` and force pushes, and scheduled runs.
 
 ## Links
 

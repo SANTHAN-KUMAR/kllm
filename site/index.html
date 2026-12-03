@@ -36,6 +36,7 @@
  {"@type":"Question","name":"How is kllm different from Ollama or LM Studio?","acceptedAnswer":{"@type":"Answer","text":"Ollama and LM Studio run models on your own hardware. kllm runs them on Kaggle's GPUs and keeps only a 55 MB relay on your machine."}},
  {"@type":"Question","name":"Can I run Claude Code on an open model?","acceptedAnswer":{"@type":"Answer","text":"Yes. The claude-kllm command starts Claude Code against kllm's Anthropic-compatible endpoint with the model's real context window."}},
  {"@type":"Question","name":"How is kllm different from running llama.cpp in a Kaggle notebook?","acceptedAnswer":{"@type":"Answer","text":"A notebook gives you an endpoint for one session that you start by hand, with a tunnel URL that changes each time. kllm starts the notebook when a request arrives, keeps long prompts alive through the tunnel, moves sessions to a fresh notebook before Kaggle's 12-hour cap with the prompt cache warm, and stops idle GPUs. Your tools always use 127.0.0.1:8080."}},
+ {"@type":"Question","name":"Can kllm run several coding agents at once?","acceptedAnswer":{"@type":"Answer","text":"Yes. kllm's Agents workspace runs Claude Code, opencode, Codex and Antigravity as workers, each session in its own git worktree with a checkpoint after every turn that changes files, with an approvals inbox, guardrails and scheduled runs."}},
  {"@type":"Question","name":"Does kllm work with Cursor, Continue, Aider or LangChain?","acceptedAnswer":{"@type":"Answer","text":"Anything that accepts an OpenAI base URL works: use http://127.0.0.1:8080/v1 and the model name kllm."}}]}
 </script>
 <style>
@@ -186,7 +187,7 @@ footer .right { margin-left: auto; display: flex; gap: 20px; }
       </div>
       <div class="cmd"><code>pipx install kllm-gateway</code><button class="copy" type="button">Copy</button></div>
     </div>
-    <p class="works">Then run <span class="mono">kllm</span> and paste your Kaggle token. You never open a notebook: kllm starts, rotates and stops the GPUs for you. Works with <span>Claude Code</span>, <span>opencode</span>, <span>Cursor</span>, <span>Codex CLI</span>, <span>Gemini CLI</span> and any OpenAI client.</p>
+    <p class="works">Then run <span class="mono">kllm</span> and paste your Kaggle token. You never open a notebook: kllm starts, rotates and stops the GPUs for you. Works with <span>Claude Code</span>, <span>opencode</span>, <span>Qwen Code</span>, <span>Cursor</span>, <span>Codex CLI</span>, <span>Gemini CLI</span> and any OpenAI client.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/SANTHAN-KUMAR/kllm">Star on GitHub</a>
       <a class="btn" href="https://github.com/SANTHAN-KUMAR/kllm#how-do-i-get-started">Read the quick start</a>
@@ -261,6 +262,7 @@ reply = client.chat.completions.create(
       <details><summary>How is it different from Ollama or LM Studio?</summary><p>Those run models on your own hardware. kllm runs them on Kaggle's GPUs and keeps only a small relay on your machine, so a laptop without a GPU can run a 35B model.</p></details>
       <details><summary>Can I run Claude Code on an open model?</summary><p>Yes. <span class="mono">claude-kllm</span> starts Claude Code against kllm's Anthropic-compatible endpoint, with the model's real context window so it stops auto-compacting early.</p></details>
       <details><summary>Why not just run llama.cpp in a Kaggle notebook?</summary><p>That gives you one session you start by hand, with a tunnel URL that changes each time and drops prompts that take over 120 s to start answering. kllm starts the notebook when your tool sends a request, keeps long prompts alive, moves your session to a fresh notebook before the 12-hour cap with the cache warm, and stops the GPU when you go idle.</p></details>
+      <details><summary>Can it run several coding agents at once?</summary><p>Yes. The panel's Agents workspace runs Claude Code, opencode, Codex and Antigravity as workers, each session in its own git worktree with a checkpoint after every turn that changes files. Permission requests land in an inbox, guardrails refuse <span class="mono">rm -rf</span> and force pushes, and tasks can run on a schedule.</p></details>
       <details><summary>Does it work with Cursor, Continue, Aider or LangChain?</summary><p>Anything that accepts an OpenAI base URL works: <span class="mono">http://127.0.0.1:8080/v1</span> with the model <span class="mono">kllm</span>.</p></details>
       <details><summary>Is my Kaggle token safe?</summary><p>It stays on your machine and is used only to call Kaggle's API. The notebook reports its address encrypted and signed, and your prompts go only to your own notebook.</p></details>
     </div>

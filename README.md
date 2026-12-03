@@ -47,6 +47,7 @@ That raises a few questions, answered below:
 - [What happens when I run it?](#what-happens-when-i-run-it)
 - [Which models can I run, and how fast are they?](#which-models-can-i-run-and-how-fast-are-they)
 - [How do I connect Claude Code, opencode or my own code?](#how-do-i-connect-claude-code-opencode-or-my-own-code)
+- [Can it run several agents at once?](#can-it-run-several-agents-at-once)
 - [What happens when Kaggle's 12-hour limit hits?](#what-happens-when-kaggles-12-hour-limit-hits)
 - [How is this different from running llama.cpp in a Kaggle notebook?](#how-is-this-different-from-running-llamacpp-in-a-kaggle-notebook)
 - [Is my code and my Kaggle token safe?](#is-my-code-and-my-kaggle-token-safe)
@@ -150,7 +151,7 @@ machine need no key.
 | Tool | How |
 | --- | --- |
 | Claude Code | `claude-kllm`, which sets the model and the real context window for you |
-| opencode, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's **Connect** page writes their config and keeps a backup for Undo |
+| opencode, Qwen Code, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's **Connect** page writes their config and keeps a backup for Undo |
 | Any OpenAI client | base URL `http://127.0.0.1:8080/v1`, model `kllm` (whatever is running) |
 | Any Anthropic client | `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` |
 
@@ -169,6 +170,24 @@ print(reply.choices[0].message.content)
 
 Other devices on your network, or a public URL, can use the same API with the gateway key shown in the
 panel's Settings. See [Configuration](docs/configuration.md).
+
+## Can it run several agents at once?
+
+Yes. The panel has an **Agents** workspace (`127.0.0.1:8080/admin`, then *Agents*) that runs coding agents for you
+and keeps them safe while they work:
+
+- **Your harnesses as a team.** Claude Code, opencode, Codex and Antigravity run as workers, on kllm's free models
+  where the tool supports it. A session holds up to 4 workers under a lead that hands out the work, and workers can
+  message each other.
+- **A git worktree per session.** Agents never edit your checkout directly. Every turn that changes files is
+  checkpointed on a hidden ref, so you can restore, fork or apply any point of the session.
+- **You stay in control.** In Ask mode, every permission request lands in an **Inbox** for you to approve. In Skip
+  mode, guardrails still hold: files such as `.env` and `*.pem` are never touched, `rm -rf`, `git reset --hard` and
+  force pushes are refused, and a turn that deletes more than 5 files is undone.
+- **Board, playbooks and schedules.** See every session at a glance, save reusable tasks, and run them on a cron
+  schedule.
+- **From other tools too.** kllm's MCP server lets Claude Code, opencode, Codex, Gemini CLI or Cursor start and
+  steer kllm agents (Connect page, *kllm tools over MCP*).
 
 ## What happens when Kaggle's 12-hour limit hits?
 
@@ -213,6 +232,7 @@ is the part kllm is built for:
 | Several agent sessions | share one server and evict each other's cache | each stays on one GPU; more GPUs start when sessions outgrow it |
 | Idle GPU | burns quota until you stop it | stops after 25 minutes without requests |
 | Runaway repetition | runs until max tokens | cut by the relay's loop guard |
+| Running agents | you start each tool yourself | an Agents workspace with worktrees, checkpoints, approvals and schedules |
 
 If you only want a chat window for an hour, a notebook is simpler. If you want Claude Code or opencode to treat
 a free GPU like a dependable local server, that is what kllm does.

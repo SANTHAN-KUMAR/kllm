@@ -121,3 +121,36 @@ def test_two_changes_in_one_millisecond_undo_back_to_the_original(home, monkeypa
     connect.setup("codex", "mcp")
     connect.undo("codex", "mcp"); connect.undo("codex", "models")
     assert p.read_text(encoding="utf-8") == 'model = "o4-mini"\n'
+
+
+def test_qwen_code_provider_selected_and_undo_restores_both_files(home, monkeypatch):
+    monkeypatch.setattr(connect.common, "which", lambda name: f"/usr/bin/{name}" if name == "qwen" else None)
+    monkeypatch.setattr(connect, "_default_ctx", lambda: 262144)
+    s = home / ".qwen" / "settings.json"
+    env = home / ".qwen" / ".env"
+    s.parent.mkdir(parents=True)
+    original = json.dumps({"theme": "dark", "modelProviders": {"openai": [{"id": "mine", "baseUrl": "https://x/v1"}]},
+                           "security": {"auth": {"selectedType": "qwen-oauth"}}})
+    s.write_text(original, encoding="utf-8")
+    env.write_text("OTHER=1\n", encoding="utf-8")
+    msg = connect.setup("qwen-code", "models", "http://127.0.0.1:8080")
+    assert "selected" in msg
+    data = json.loads(s.read_text(encoding="utf-8"))
+    ids = [e["id"] for e in data["modelProviders"]["openai"]]
+    assert ids == ["mine", "kllm"] and data["theme"] == "dark"
+    kllm = data["modelProviders"]["openai"][1]
+    assert kllm["baseUrl"] == "http://127.0.0.1:8080/v1" and kllm["envKey"] == "KLLM_API_KEY"
+    assert kllm["generationConfig"]["contextWindowSize"] == 262144
+    assert data["security"]["auth"]["selectedType"] == "openai" and data["model"]["name"] == "kllm"
+    assert "KLLM_API_KEY=" in env.read_text(encoding="utf-8") and "OTHER=1" in env.read_text(encoding="utf-8")
+    rows = {r["id"]: r for r in connect.detect(force=True)}
+    assert rows["qwen-code"]["options"][0]["state"] == "on"
+    assert "already" in connect.setup("qwen-code", "models")
+    connect.undo("qwen-code", "models")
+    assert s.read_text(encoding="utf-8") == original and env.read_text(encoding="utf-8") == "OTHER=1\n"
+
+
+def test_qwen_code_not_installed_is_refused(home, monkeypatch):
+    monkeypatch.setattr(connect.common, "which", lambda name: None)
+    with pytest.raises(connect.SetupError):
+        connect.setup("qwen-code", "models")
