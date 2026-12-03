@@ -231,10 +231,36 @@ def cmd_cache(args):
     for a in accts:
         orch.build_cache(account=a)
 
+def _status_json(backends, pending):
+    """The pool as one JSON-ready dict. Fields are copied from an allowlist, so the backend
+    api_key and tunnel url can never end up in the output."""
+    now = time.time()
+    out_backends = []
+    for b in sorted(backends, key=lambda x: x.get("started", 0)):
+        healthy = orch.health_check(b["url"], b["api_key"]) if b.get("url") else False
+        out_backends.append({
+            "account": b.get("account"),
+            "model": b.get("model_key"),
+            "healthy": bool(healthy),
+            "uptime_s": int(now - (b.get("ready_at") or b.get("started") or now)),
+            "left_s": int((b.get("started") or now) + b.get("session_seconds", 0) - now),
+        })
+    out_pending = [{"account": acct, "model": p.get("model_key"), "status": p.get("status")}
+                   for acct, p in pending.items()]
+    lf = common.load_config().get("local_fallback", {}) or {}
+    enabled = bool(lf.get("enabled"))
+    local = {"enabled": enabled,
+             "url": lf.get("url") if enabled else None,
+             "up": _local_up(lf["url"]) if enabled and lf.get("url") else None}
+    return {"backends": out_backends, "pending": out_pending, "local_fallback": local}
+
 def cmd_status(args):
     s = common.read_state()
     backends = s.get("backends", [])
     pending = s.get("pending", {})
+    if getattr(args, "json", False):
+        print(json.dumps(_status_json(backends, pending)))
+        return
     print("=== kllm status ===")
     if backends:
         print(f"POOL  ({len(backends)} backend{'s' if len(backends)!=1 else ''})")
@@ -819,7 +845,9 @@ def main(argv=None):
 
     s = sub.add_parser("down", help="stop backend(s): all, or one --account (frees Kaggle GPU quota)")
     s.add_argument("--account"); s.set_defaults(fn=cmd_down)
-    s = sub.add_parser("status", help="show active/pending/local state"); s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("status", help="show active/pending/local state")
+    s.add_argument("--json", action="store_true", help="print the state as one JSON object (no keys or tunnel URLs)")
+    s.set_defaults(fn=cmd_status)
     s = sub.add_parser("watch", help="supervise: health, failover, pre-expiry rotation")
     s.add_argument("--size", type=int, help="desired pool size to maintain (default: current)")
     s.set_defaults(fn=cmd_watch)
