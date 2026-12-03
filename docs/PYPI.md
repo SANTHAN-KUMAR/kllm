@@ -6,6 +6,10 @@
 Qwen and other GGUF models (including abliterated ones) through llama.cpp on two free Tesla T4s, behind an OpenAI
 and Anthropic compatible endpoint on `127.0.0.1`. No local GPU, no API bill.
 
+You never open a Kaggle notebook: the relay on your PC starts the GPU when a request arrives, keeps long prompts
+alive through the tunnel, moves your session to a fresh notebook before Kaggle's 12-hour cap with the prompt cache
+warm, and stops the GPU when you go idle.
+
 | 15,481 requests | 98.95% succeeded | 750M prompt tokens | 89.8% from cache | 395K largest context |
 | --- | --- | --- | --- | --- |
 

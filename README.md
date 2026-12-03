@@ -17,6 +17,10 @@
 It serves Qwen and other GGUF models (including abliterated ones) through llama.cpp on two free Tesla T4s,
 behind an OpenAI and Anthropic compatible endpoint on `127.0.0.1`. No local GPU, no API bill.
 
+**You never open a Kaggle notebook.** The relay on your PC starts the GPU when a request arrives, keeps the
+tunnel alive through long prompts, moves your session to a fresh notebook before Kaggle's 12-hour cap, and stops
+the GPU when you go idle. To your tools it is just a server on localhost that is always there.
+
 Your laptop has no GPU. You still want Claude Code to refactor a 2,000-line module on a 35B model, with a
 256K context window, without paying per token. With kllm you install one package, paste a Kaggle token once,
 and run `claude-kllm`. Ten minutes later the model is answering from two Tesla T4s in a Kaggle notebook, and
@@ -44,6 +48,7 @@ That raises a few questions, answered below:
 - [Which models can I run, and how fast are they?](#which-models-can-i-run-and-how-fast-are-they)
 - [How do I connect Claude Code, opencode or my own code?](#how-do-i-connect-claude-code-opencode-or-my-own-code)
 - [What happens when Kaggle's 12-hour limit hits?](#what-happens-when-kaggles-12-hour-limit-hits)
+- [How is this different from running llama.cpp in a Kaggle notebook?](#how-is-this-different-from-running-llamacpp-in-a-kaggle-notebook)
 - [Is my code and my Kaggle token safe?](#is-my-code-and-my-kaggle-token-safe)
 
 ## How do I get started?
@@ -192,6 +197,26 @@ contexts grew to 165K tokens and generation held at 50 to 63 tok/s from empty to
 Each Kaggle account gets about 30 GPU hours a week. `kllm down` stops the GPU, and an idle GPU stops by itself
 after 25 minutes without requests.
 
+## How is this different from running llama.cpp in a Kaggle notebook?
+
+A notebook that starts llama-server behind a Cloudflare tunnel gets you an endpoint for one session. That works
+for a chat. A coding agent runs for hours, sends 100K-token prompts and expects the server to stay put, and that
+is the part kllm is built for:
+
+| | A server you run in a notebook | kllm |
+| --- | --- | --- |
+| Starting the GPU | open Kaggle and run the cells | the first request from your tool starts it |
+| Kaggle's 12-hour cap | the session ends; start again, paste the new URL | a successor starts early and takes over with the prompt cache warm |
+| Tunnel URL | changes every session | your tools always use `127.0.0.1:8080` |
+| Prompts that take over 120 s to start answering | Cloudflare drops them with HTTP 524 | keep-alives on both ends hold the stream open |
+| Claude Code | needs an Anthropic-format endpoint | Anthropic API built in; `claude-kllm` sets the model and real context window |
+| Several agent sessions | share one server and evict each other's cache | each stays on one GPU; more GPUs start when sessions outgrow it |
+| Idle GPU | burns quota until you stop it | stops after 25 minutes without requests |
+| Runaway repetition | runs until max tokens | cut by the relay's loop guard |
+
+If you only want a chat window for an hour, a notebook is simpler. If you want Claude Code or opencode to treat
+a free GPU like a dependable local server, that is what kllm does.
+
 ## Is my code and my Kaggle token safe?
 
 - **Your Kaggle token stays on your PC**, in your user folder. kllm uses it only to call Kaggle's API from your
@@ -218,6 +243,9 @@ Anthropic-compatible endpoint, with the model's real context window.
 
 **Does it work with Cursor, Continue, Aider or LangChain?** Anything that accepts an OpenAI base URL works:
 use `http://127.0.0.1:8080/v1` and model `kllm`.
+
+**Does it use Google Colab?** No. kllm uses Kaggle, whose free tier gives two T4s (30 GB of VRAM) and an API that
+lets a program start and stop notebooks, which is what makes on-demand GPUs possible.
 
 ## What does not work yet?
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kllm: free GPUs for your coding agent</title>
-<meta name="description" content="kllm runs open-weight LLMs on Kaggle's free GPUs and serves them on localhost through the OpenAI and Anthropic APIs. Works with Claude Code, opencode, Cursor and any OpenAI client. No local GPU, no API bill.">
+<title>kllm: free Kaggle GPUs for Claude Code, opencode and any OpenAI client</title>
+<meta name="description" content="kllm runs Qwen and other open-weight LLMs on Kaggle's free T4 GPUs and serves them on localhost through the OpenAI and Anthropic APIs. It starts, rotates and stops the notebooks for you. Works with Claude Code, opencode, Cursor and any OpenAI client.">
 <link rel="canonical" href="https://santhan-kumar.github.io/kllm/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0a0a0a">
@@ -35,6 +35,7 @@
  {"@type":"Question","name":"Is kllm really free?","acceptedAnswer":{"@type":"Answer","text":"Yes, within Kaggle's free tier: about 30 GPU hours a week per account. kllm stops idle GPUs so the hours last."}},
  {"@type":"Question","name":"How is kllm different from Ollama or LM Studio?","acceptedAnswer":{"@type":"Answer","text":"Ollama and LM Studio run models on your own hardware. kllm runs them on Kaggle's GPUs and keeps only a 55 MB relay on your machine."}},
  {"@type":"Question","name":"Can I run Claude Code on an open model?","acceptedAnswer":{"@type":"Answer","text":"Yes. The claude-kllm command starts Claude Code against kllm's Anthropic-compatible endpoint with the model's real context window."}},
+ {"@type":"Question","name":"How is kllm different from running llama.cpp in a Kaggle notebook?","acceptedAnswer":{"@type":"Answer","text":"A notebook gives you an endpoint for one session that you start by hand, with a tunnel URL that changes each time. kllm starts the notebook when a request arrives, keeps long prompts alive through the tunnel, moves sessions to a fresh notebook before Kaggle's 12-hour cap with the prompt cache warm, and stops idle GPUs. Your tools always use 127.0.0.1:8080."}},
  {"@type":"Question","name":"Does kllm work with Cursor, Continue, Aider or LangChain?","acceptedAnswer":{"@type":"Answer","text":"Anything that accepts an OpenAI base URL works: use http://127.0.0.1:8080/v1 and the model name kllm."}}]}
 </script>
 <style>
@@ -185,7 +186,7 @@ footer .right { margin-left: auto; display: flex; gap: 20px; }
       </div>
       <div class="cmd"><code>pipx install kllm-gateway</code><button class="copy" type="button">Copy</button></div>
     </div>
-    <p class="works">Then run <span class="mono">kllm</span> and paste your Kaggle token. Works with <span>Claude Code</span>, <span>opencode</span>, <span>Cursor</span>, <span>Codex CLI</span>, <span>Gemini CLI</span> and any OpenAI client.</p>
+    <p class="works">Then run <span class="mono">kllm</span> and paste your Kaggle token. You never open a notebook: kllm starts, rotates and stops the GPUs for you. Works with <span>Claude Code</span>, <span>opencode</span>, <span>Cursor</span>, <span>Codex CLI</span>, <span>Gemini CLI</span> and any OpenAI client.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/SANTHAN-KUMAR/kllm">Star on GitHub</a>
       <a class="btn" href="https://github.com/SANTHAN-KUMAR/kllm#how-do-i-get-started">Read the quick start</a>
@@ -259,6 +260,7 @@ reply = client.chat.completions.create(
       <details><summary>Is it really free?</summary><p>Yes, within Kaggle's free tier: about 30 GPU hours a week per account. kllm stops idle GPUs so the hours last.</p></details>
       <details><summary>How is it different from Ollama or LM Studio?</summary><p>Those run models on your own hardware. kllm runs them on Kaggle's GPUs and keeps only a small relay on your machine, so a laptop without a GPU can run a 35B model.</p></details>
       <details><summary>Can I run Claude Code on an open model?</summary><p>Yes. <span class="mono">claude-kllm</span> starts Claude Code against kllm's Anthropic-compatible endpoint, with the model's real context window so it stops auto-compacting early.</p></details>
+      <details><summary>Why not just run llama.cpp in a Kaggle notebook?</summary><p>That gives you one session you start by hand, with a tunnel URL that changes each time and drops prompts that take over 120 s to start answering. kllm starts the notebook when your tool sends a request, keeps long prompts alive, moves your session to a fresh notebook before the 12-hour cap with the cache warm, and stops the GPU when you go idle.</p></details>
       <details><summary>Does it work with Cursor, Continue, Aider or LangChain?</summary><p>Anything that accepts an OpenAI base URL works: <span class="mono">http://127.0.0.1:8080/v1</span> with the model <span class="mono">kllm</span>.</p></details>
       <details><summary>Is my Kaggle token safe?</summary><p>It stays on your machine and is used only to call Kaggle's API. The notebook reports its address encrypted and signed, and your prompts go only to your own notebook.</p></details>
     </div>
