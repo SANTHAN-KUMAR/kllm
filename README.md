@@ -308,6 +308,7 @@ context. Nothing ran on your laptop but a 55 MB relay.
 | [How kllm works](docs/how-it-works.md) | speed tuning, loop guard, tunnel keep-alive, GPU scheduling, the long-session test |
 | [Models](docs/models.md) | choosing a model, adding one from Hugging Face, image and video endpoints |
 | [Configuration](docs/configuration.md) | every tool's setup, remote access, gateway key, file layout |
+| [Troubleshooting](docs/troubleshooting.md) | common errors (`gateway_api_key`, cold starts, `kllm doctor`, Kaggle tokens) |
 | [Contributing](#contributing) | running the tests |
 
 ### Contributing
