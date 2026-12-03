@@ -1,8 +1,6 @@
 <h1 align="center">kllm: free GPU LLMs for Claude Code, opencode and any OpenAI client</h1>
 
-<p align="center">
-  <img src="docs/assets/banner.svg" alt="kllm: free GPUs for your coding agent. pipx install kllm-gateway. OpenAI and Anthropic API on localhost" width="100%">
-</p>
+<p align="center"><b>Run Qwen and any GGUF model on Kaggle's free GPUs, as a local API your coding agent can depend on.</b></p>
 
 <p align="center">
   <a href="https://github.com/SANTHAN-KUMAR/kllm/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/SANTHAN-KUMAR/kllm/actions/workflows/tests.yml/badge.svg"></a>
@@ -12,6 +10,26 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
   <a href="https://github.com/SANTHAN-KUMAR/kllm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/SANTHAN-KUMAR/kllm?style=social&cacheSeconds=3600"></a>
 </p>
+
+<p align="center">
+  <img src="docs/assets/kllm-demo.gif" alt="kllm demo: Qwen3.8-27B answers through kllm at real speed, a Kaggle notebook nears its 12-hour cap, kllm starts the next notebook and moves the session, the kllm panel, and six weeks of usage numbers" width="100%">
+</p>
+<p align="center"><sub>Real output, recorded through kllm: first token in 2.1 s, then the answer at the speed it streamed.</sub></p>
+
+```bash
+pipx install kllm-gateway   # or: uv tool install kllm-gateway, or the one-line installers below
+kllm                        # opens the panel: paste your Kaggle token once
+claude-kllm                 # Claude Code on a free 27B to 35B model, with its real context window
+```
+
+| | |
+| --- | --- |
+| **Free GPUs, no notebook to babysit** | The relay starts a Kaggle notebook on the first request, and stops it when you go idle. |
+| **Sessions past the 12-hour cap** | A successor notebook starts early; your conversation moves with its prompt cache warm. |
+| **Claude Code, opencode, Qwen Code, Codex** | OpenAI and Anthropic APIs on `127.0.0.1:8080`, and one-click setup for each tool. |
+| **A team of agents** | The Agents workspace runs harnesses in git worktrees, with checkpoints, approvals and guardrails. |
+| **256K context on 2× T4** | Qwen3.6-35B at 70 tok/s short, 43 tok/s at 209K. 46 models in the library, any GGUF from Hugging Face. |
+| **Measured, not promised** | 15,481 real requests over six weeks, 98.95% succeeded, 89.8% of prompt tokens from cache. |
 
 **kllm runs open-weight LLMs on Kaggle's free GPUs and gives your coding tools a local API for them.**
 It serves Qwen and other GGUF models (including abliterated ones) through llama.cpp on two free Tesla T4s,
@@ -294,5 +312,7 @@ context. Nothing ran on your laptop but a 55 MB relay.
 
 Issues and pull requests are welcome. Run the tests with `pip install -e ".[dev]"` and `python -m pytest`.
 They never contact Kaggle, GitHub or ntfy, and never touch your home directory.
+
+If kllm saves you a GPU or an API bill, a ⭐ helps other people find it.
 
 © 2026 SANTHAN-KUMAR. Released under the [MIT license](LICENSE).
