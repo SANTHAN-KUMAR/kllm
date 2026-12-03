@@ -87,5 +87,8 @@ def print_banner(subtitle=None, stream=None):
             stream.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    stream.write(render_banner(subtitle))
-    stream.flush()
+    try:
+        stream.write(render_banner(subtitle))
+        stream.flush()
+    except (UnicodeError, OSError, ValueError):
+        pass                                     # a banner must never stop the relay from starting

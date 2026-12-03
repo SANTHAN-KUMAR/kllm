@@ -1585,11 +1585,11 @@ async def _proxy(path: str, request: Request):
             ROUTER.end(label)
         if status < 500:
             if isinstance(out, dict):
-                if is_model_call and model:
+                if is_model_call and (reply_model := _reply_model(is_vision, requested_model, model)):
                     # Clients (llama.cpp's web UI among them) compare this string with /v1/models ids to
                     # decide whether the model that answered is still available: report the id kllm routed
                     # to, never the backend's own name (llama-server answers with its GGUF filename).
-                    out["model"] = model
+                    out["model"] = reply_model
                 for ch in (out.get("choices") or []):
                     m = ch.get("message") or {}
                     if (not m.get("content")) and m.get("reasoning_content"):
@@ -1633,7 +1633,7 @@ async def _proxy(path: str, request: Request):
     resp_headers["x-kllm-backend"] = label
     meter = _Meter(label, path, payload, t_arrive, client=_client_kind(request))
     if prefix_info: meter.rec["prefix"] = prefix_info
-    return StreamingResponse(_pump(resp, meter, path, label, model_override=model if (is_model_call and model) else None, session=session), status_code=resp.status_code,
+    return StreamingResponse(_pump(resp, meter, path, label, model_override=_reply_model(is_vision, requested_model, model) if is_model_call else None, session=session), status_code=resp.status_code,
                              headers=resp_headers, media_type=resp.headers.get("content-type"))
 
 async def _admit_wait(model, session, pin, t_arrive, sset, on_tick=None, request=None):
@@ -1663,6 +1663,14 @@ async def _admit_wait(model, session, pin, t_arrive, sset, on_tick=None, request
 
 PUMP_POLL_SECONDS = 5.0  # keep-alive comment cadence while the backend is silent (prefill)
 STALL_SECONDS = 1800  # 30 min stall timeout: allows massive 100K+ token cold prefills without false timeouts
+
+def _reply_model(is_vision, requested_model, model):
+    """The model name a reply reports. A vision request answered by the image-description fallback keeps the name the
+    client asked for (the fallback is an implementation detail); everything else reports the model kllm routed to."""
+    if is_vision and requested_model:
+        return requested_model
+    return model or None
+
 
 async def _pump(r, meter, path, label, model_override=None, session=None):
     """Stream an upstream response to the client: metering + loop guard + slot release.
