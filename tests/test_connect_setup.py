@@ -1,7 +1,7 @@
 """Connect setup and undo write configs safely: comments kept, other entries kept, Undo restores the exact file."""
 import json, os
 
-import pytest
+import pytest, yaml
 
 from gateway import connect
 
@@ -154,3 +154,58 @@ def test_qwen_code_not_installed_is_refused(home, monkeypatch):
     monkeypatch.setattr(connect.common, "which", lambda name: None)
     with pytest.raises(connect.SetupError):
         connect.setup("qwen-code", "models")
+
+
+def test_continue_appends_model_keeps_comments_and_undo(home):
+    p = home / ".continue" / "config.yaml"
+    p.parent.mkdir(parents=True)
+    original = ("name: mine\nversion: 0.0.1\nschema: v1\n"
+                "# models I use\nmodels:\n  - name: local\n    provider: ollama\n    model: qwen\n")
+    p.write_text(original, encoding="utf-8")
+    assert "Added" in connect.setup("continue", "models", "http://127.0.0.1:8080")
+    text = p.read_text(encoding="utf-8")
+    data = yaml.safe_load(text)
+    assert [m["name"] for m in data["models"]] == ["local", "kllm (Kaggle GPU)"]
+    assert data["models"][1] == {"name": "kllm (Kaggle GPU)", "provider": "openai", "model": "kllm",
+                                 "apiBase": "http://127.0.0.1:8080/v1", "apiKey": "sk-kllm-local"}
+    assert "# models I use" in text and data["name"] == "mine"
+    rows = {r["id"]: r for r in connect.detect(force=True)}
+    assert rows["continue"]["installed"] and rows["continue"]["options"][0]["state"] == "on"
+    assert "already" in connect.setup("continue", "models", "http://127.0.0.1:8080")
+    connect.undo("continue", "models")
+    assert p.read_text(encoding="utf-8") == original
+
+
+def test_continue_creates_config_then_undo_removes_it(home):
+    (home / ".continue").mkdir()
+    connect.setup("continue", "models", "http://127.0.0.1:8080")
+    p = home / ".continue" / "config.yaml"
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    assert data["schema"] == "v1" and data["name"] == "kllm" and data["models"][0]["model"] == "kllm"
+    connect.undo("continue", "models")
+    assert not p.exists()
+
+
+def test_continue_without_folder_or_with_legacy_json_is_refused(home):
+    with pytest.raises(connect.SetupError):
+        connect.setup("continue", "models")
+    (home / ".continue").mkdir()
+    (home / ".continue" / "config.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(connect.SetupError):
+        connect.setup("continue", "models")
+    assert not (home / ".continue" / "config.yaml").exists()
+
+
+def test_continue_broken_yaml_is_refused_not_overwritten(home):
+    p = home / ".continue" / "config.yaml"
+    p.parent.mkdir(parents=True)
+    p.write_text("models: [oops\n", encoding="utf-8")
+    with pytest.raises(connect.SetupError):
+        connect.setup("continue", "models")
+    assert p.read_text(encoding="utf-8") == "models: [oops\n"
+
+
+def test_continue_mcp_is_refused(home):
+    (home / ".continue").mkdir()
+    with pytest.raises(connect.SetupError):
+        connect.setup("continue", "mcp")

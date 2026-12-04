@@ -11,8 +11,8 @@ POST /admin/api/connect/{tool}/undo  {what}  -> restores the backup, or removes 
 Setup never loses what the user already has: JSON files are merged key by key, JSONC and TOML get a block inserted
 next to their own content, and every write keeps `<file>.kllm-bak-<time>` so Undo puts the file back exactly.
 """
-import json, os, pathlib, re, shutil, subprocess, time, sys
-from . import common
+import json, os, pathlib, re, shutil, subprocess, time, sys, yaml
+from . import common, yamledit
 
 _CACHE = {"at": 0, "rows": None}
 BAK = ".kllm-bak-"
@@ -108,6 +108,16 @@ def _load_json(p, jsonc=False):
         raise SetupError(f"{p} is not valid JSON ({e}). Fix it, or add the block by hand.")
 
 
+def _load_yaml(p):
+    p = pathlib.Path(p)
+    if not p.exists():
+        return {}
+    try:
+        return yaml.safe_load(p.read_text(encoding="utf-8", errors="replace")) or {}
+    except yaml.YAMLError as e:
+        raise SetupError(f"{p} is not valid YAML ({e}). Fix it, or add the model by hand.")
+
+
 def _write_json(p, data):
     p = pathlib.Path(p)
     _backup(p)
@@ -190,12 +200,19 @@ def _qwen_has_kllm(settings):
                for e in ((settings.get("modelProviders") or {}).get("openai") or []))
 
 
+def _continue_has_kllm(cfg):
+    """True when Continue's config already lists kllm as an OpenAI model."""
+    return any(isinstance(m, dict) and m.get("provider") == "openai" and m.get("model") == "kllm"
+               for m in (cfg.get("models") or []))
+
+
 # ---- per tool -------------------------------------------------------------------------------------------------------
 def _paths():
     h = _home()
     return {"claude_json": h / ".claude.json", "agy_mcp": h / ".gemini" / "antigravity-cli" / "mcp.json",
             "gemini": h / ".gemini" / "settings.json", "codex": h / ".codex" / "config.toml",
             "cursor": h / ".cursor" / "mcp.json", "bin": h / ".local" / "bin",
+            "continue": h / ".continue" / "config.yaml",
             "qwen": h / ".qwen" / "settings.json", "qwen_env": h / ".qwen" / ".env"}
 
 
@@ -353,7 +370,24 @@ def detect(force=False):
                           f"kllm provider in {P['qwen']}" if qon else f"adds a kllm provider to {P['qwen']} and selects it",
                           can_setup=bool(qwen) and not qon, can_undo=_has_backup(P["qwen"]))]})
 
-    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Cline, Roo Code, Continue, Aider, Open WebUI: paste the base URL and key"),
+    cont = P["continue"]
+    ccfg = {}
+    try:
+        ccfg = _load_yaml(cont)
+    except SetupError:
+        pass
+    legacy = (cont.parent / "config.json").exists() and not cont.exists()
+    con = _continue_has_kllm(ccfg)
+    cont_ok = cont.parent.exists()
+    rows.append({"id": "continue", "name": "Continue", "installed": cont_ok or None, "version": None, "command": None,
+                 "options": [
+                     _opt("models", "Run on kllm's models",
+                          "unsupported" if legacy else "on" if con else "off" if cont_ok else "missing",
+                          "Continue has a legacy config.json; kllm edits config.yaml" if legacy else
+                          f"kllm model in {cont}" if con else f"adds a kllm model to {cont}",
+                          can_setup=cont_ok and not con and not legacy, can_undo=cont_ok and _has_backup(cont))]})
+
+    for tid, name, detail in (("openai", "Other OpenAI-compatible apps", "Cline, Roo Code, Aider, Open WebUI: paste the base URL and key"),
                               ("code", "Python and JavaScript", "OpenAI SDK with base_url set to the relay"),
                               ("phone", "Phone through the tunnel", "needs the remote tunnel and a gateway key")):
         rows.append({"id": tid, "name": name, "installed": None, "version": None, "command": None,
@@ -436,6 +470,30 @@ def setup(tool, what="models", relay="http://127.0.0.1:8080"):
             _append_text(P["qwen_env"], f"{QWEN_KEY_ENV}=sk-kllm-local")   # the relay needs no key from this machine
         _write_json(P["qwen"], data)
         return f"Added kllm to {P['qwen']} and selected it. Run `qwen`; /model switches back to your other models."
+    if tool == "continue":
+        if what != "models":
+            raise SetupError("Continue connects to kllm as a model provider over the OpenAI API.")
+        cont = P["continue"]
+        if not cont.parent.exists():
+            raise SetupError("Continue is not installed (no ~/.continue folder).")
+        if (cont.parent / "config.json").exists() and not cont.exists():
+            raise SetupError("Continue has a legacy config.json; kllm edits config.yaml only. Update Continue, or add the model by hand.")
+        text = cont.read_text(encoding="utf-8", errors="replace") if cont.exists() else ""
+        cfg = _load_yaml(cont)
+        if _continue_has_kllm(cfg):
+            return f"kllm is already in {cont}."
+        if not cfg:
+            text = "name: kllm\nversion: 0.0.1\nschema: v1\n" + text   # a fresh Continue config needs these keys
+        entry = {"name": "kllm (Kaggle GPU)", "provider": "openai", "model": "kllm",
+                 "apiBase": f"{relay}/v1", "apiKey": "sk-kllm-local"}
+        try:
+            new = yamledit.append_sequence_item(text, "models", entry)
+        except yamledit.EditError as e:
+            raise SetupError(str(e))
+        _backup(cont)
+        cont.parent.mkdir(parents=True, exist_ok=True)
+        cont.write_text(new, encoding="utf-8")
+        return f"Added the kllm model to {cont}. Restart Continue to load it."
     if tool in ("agy", "gemini", "cursor"):
         if what != "mcp":
             raise SetupError("This tool runs its own models; kllm joins it as tools over MCP only.")
@@ -496,7 +554,7 @@ def undo(tool, what="models"):
             _undo_file(P["qwen_env"])
         return msg
     p = {"opencode": _opencode_config(), "agy": P["agy_mcp"], "gemini": P["gemini"], "codex": P["codex"],
-         "cursor": P["cursor"]}.get(tool)
+         "cursor": P["cursor"], "continue": P["continue"]}.get(tool)
     if not p:
         raise SetupError(f"Nothing to undo for {tool}.")
     return _undo_file(p)

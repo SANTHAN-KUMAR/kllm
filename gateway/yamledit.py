@@ -241,6 +241,72 @@ def append_account(text, entry):
     return new
 
 
+# ---- one item in any top-level list (e.g. Continue's models) ------------------------------------------
+def _sequence_span(lines, key):
+    """(header, start, end) of the body of the top-level `key:` list, or None if the key is absent."""
+    head = re.compile(rf"^{re.escape(key)}\s*:\s*(.*)$")
+    for i, ln in enumerate(lines):
+        m = head.match(ln)
+        if not m:
+            continue
+        rest = m.group(1).strip()
+        if rest and not rest.startswith("#"):
+            if not re.match(r"^(?:\[[^\]]*\]|\{[^}]*\}|null|~)\s*(?:#.*)?$", rest):
+                raise EditError(f"'{key}' in the file is not a list")
+            return i, i + 1, i + 1                  # inline []/null: no body to extend yet
+        j = i + 1
+        while j < len(lines) and (not lines[j].strip() or lines[j].startswith((" ", "\t")) or _ITEM.match(lines[j])):
+            j += 1
+        while j > i + 1 and not lines[j - 1].strip():
+            j -= 1
+        return i, i + 1, j
+    return None
+
+
+def _sequence_head(line, key):
+    m = re.match(rf"^({re.escape(key)}\s*:)\s*(?:\[[^\]]*\]|\{{[^}}]*\}}|null|~)?\s*(#.*)?$", line)
+    if not m:
+        raise EditError(f"cannot add to '{key}' safely")
+    return m.group(1) + (f"  {m.group(2)}" if m.group(2) else "")
+
+
+def _sequence_item_lines(item, indent):
+    pad = " " * indent
+    return [f"{pad}{'- ' if n == 0 else '  '}{k}: {scalar(v)}" for n, (k, v) in enumerate(item.items())]
+
+
+def append_sequence_item(text, key, item, indent=2):
+    """Append dict `item` to the top-level `key:` list, keeping every other line and comment.
+    Raises EditError if the file cannot be edited safely."""
+    try:
+        cfg = yaml.safe_load(text) or {}
+    except yaml.YAMLError as e:
+        raise EditError(f"not valid YAML: {e}") from None
+    if not isinstance(cfg, dict):
+        raise EditError("the top level of the file is not a mapping")
+    cur = cfg.get(key)
+    if cur is not None and not isinstance(cur, list):
+        raise EditError(f"'{key}' in the file is not a list")
+    expected = dict(cfg); expected[key] = list(cur or []) + [item]
+    lines = _lines(text)
+    span = _sequence_span(lines, key)
+    if span is None:
+        base = text.rstrip("\n")
+        new = (base + "\n\n" if base else "") + f"{key}:\n" + "\n".join(_sequence_item_lines(item, indent)) + "\n"
+    else:
+        h, a, b = span
+        lines[h] = _sequence_head(lines[h], key)
+        items = _account_items(lines, a, b)
+        pos = items[-1][1] if items else a
+        new = "\n".join(lines[:pos] + _sequence_item_lines(item, items[-1][2] if items else indent) + lines[pos:])
+    try:
+        got = yaml.safe_load(new) or {}
+    except yaml.YAMLError as e:
+        raise EditError(f"could not add to '{key}' safely ({e})") from None
+    if got != expected:
+        raise EditError(f"could not add to '{key}' safely")
+    return new
+
 # ---- model entries in models.yaml ----------------------------------------------------------------------
 def _model_block(lines, key):
     """(start, end) of `  key:` and its fields (indent > 2), excluding trailing blanks/comments."""
