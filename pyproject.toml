@@ -44,7 +44,7 @@ dependencies = [
 
 [project.optional-dependencies]
 litellm = ["litellm[proxy]"]     # optional extra: LiteLLM proxy in front of the relay
-dev = ["pytest>=8", "pytest-timeout", "anyio", "jsonschema", "jinja2", "numpy", "websockets", "pillow"]
+dev = ["pytest>=8", "pytest-timeout", "anyio", "jsonschema", "jinja2", "numpy", "websockets", "pillow", "ruff>=0.6"]
 
 [project.urls]
 Homepage = "https://santhan-kumar.github.io/kllm/"
@@ -70,3 +70,16 @@ packages = ["gateway", "swarm"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Lint gate (CI runs this before pytest). Deliberately tiny: syntax errors and definitely-wrong
+# expressions only; formatting and broader style rules are out of scope. The Kaggle kernel template
+# is shipped data, not a module, and its nested deps helpers close over `tensors` (co_freevars);
+# ruff and pyflakes cannot see that, so they report 17 false F821s there. Excluding it keeps the gate
+# honest without rewriting working kernel code.
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["kernel/server_kernel.tmpl.py"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
