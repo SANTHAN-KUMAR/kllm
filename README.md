@@ -1,5 +1,7 @@
 <h1 align="center">kllm: free GPU LLMs for Claude Code, opencode and any OpenAI client</h1>
 
+<p align="center"><b>English</b> · <a href="docs/i18n/README.te.md">తెలుగు</a></p>
+
 <p align="center"><b>Run Qwen and any GGUF model on Kaggle's free GPUs, as a local API your coding agent can depend on.</b></p>
 
 <p align="center">
