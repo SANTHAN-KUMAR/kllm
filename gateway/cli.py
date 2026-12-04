@@ -11,6 +11,22 @@ def _age(ts):
 def cmd_models(args):
     models = common.load_models()
     cfg = common.load_config()
+    if getattr(args, "json_out", False):
+        rows = []
+        for k, m in models.items():
+            kind = media.kind(m)
+            row = {"key": k, "default": k == cfg.get("default_model"), "kind": kind}
+            if kind == "chat":
+                row["id"] = media.model_id(m)
+            else:
+                row["hf"] = m.get("hf")
+            row["vram_gb"] = m.get("vram_gb")
+            if kind == "chat":
+                row["ctx"] = m.get("ctx")
+            row["desc"] = m.get("desc", "")
+            rows.append(row)
+        print(json.dumps(rows, indent=2))
+        return
     for k, m in models.items():
         mark = "*" if k == cfg["default_model"] else " "
         kind = media.kind(m)
@@ -852,7 +868,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_remote)
     s = sub.add_parser("litellm-config", help="(optional LiteLLM) regenerate litellm/config.yaml from models.yaml")
     s.set_defaults(fn=cmd_litellm_config)
-    s = sub.add_parser("models", help="list the model registry"); s.set_defaults(fn=cmd_models)
+    s = sub.add_parser("models", help="list the model registry"); s.add_argument("--json", dest="json_out", action="store_true", help="output JSON"); s.set_defaults(fn=cmd_models)
 
     s = sub.add_parser("model", help="show/set default model"); s.add_argument("key", nargs="?")
     s.set_defaults(fn=cmd_model)
