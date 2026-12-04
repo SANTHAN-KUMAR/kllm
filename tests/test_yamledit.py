@@ -125,3 +125,23 @@ def test_first_account_on_a_starter_config():
         t = y.append_account(t, {"name": "kg3", "user": "carol"})
         assert [a["name"] for a in yaml.safe_load(t)["accounts"]] == ["kg3"]
     assert y._check_accounts("accounts: [\n", []) is False
+
+
+def test_append_sequence_item_keeps_comments_and_other_keys():
+    t = ("name: mine\n\n# models I use\nmodels:\n  - name: a   # first\n    provider: ollama\n\n"
+         "# settings\ncontext:\n  - provider: file\n")
+    new = y.append_sequence_item(t, "models", {"name": "kllm", "provider": "openai", "model": "kllm"})
+    d = yaml.safe_load(new)
+    assert [m["name"] for m in d["models"]] == ["a", "kllm"] and d["context"] == [{"provider": "file"}]
+    assert "# models I use" in new and "# first" in new and "# settings" in new and d["name"] == "mine"
+
+
+def test_append_sequence_item_fresh_inline_and_bad():
+    assert yaml.safe_load(y.append_sequence_item("default: x\nmodels: []\n", "models", {"name": "k"})) == \
+        {"default": "x", "models": [{"name": "k"}]}
+    assert yaml.safe_load(y.append_sequence_item("x: 1\n", "models", {"name": "k"})) == \
+        {"x": 1, "models": [{"name": "k"}]}
+    assert yaml.safe_load(y.append_sequence_item("", "models", {"name": "k"})) == {"models": [{"name": "k"}]}
+    for bad in ("models: nope\n", "models: [oops\n", "- a\n- b\n"):
+        with pytest.raises(y.EditError):
+            y.append_sequence_item(bad, "models", {"name": "k"})

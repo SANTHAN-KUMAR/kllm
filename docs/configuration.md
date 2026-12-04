@@ -8,6 +8,7 @@ Everything lives in one folder: `$KLLM_ROOT`, else the checkout, else `~/.config
 |---|---|---|
 | Claude Code | `claude-kllm [claude args]` | Picks your default model if running (else `$KLLM_MODEL`, else whatever runs), sets the context window from the live backend, lean tool set (`LEAN=0` keeps MCP). |
 | opencode | `opencode -m kllm/<model key>` | Provider in `clients/opencode.jsonc` (merge into `~/.config/opencode/opencode.jsonc`). Its `limit.context` must match the model's `ctx`. |
+| Continue | pick **kllm (Kaggle GPU)** in Continue's model dropdown | The panel adds the model to `~/.continue/config.yaml` (`provider: openai`, `model: kllm`, base URL `http://127.0.0.1:8080/v1`). Restart Continue after setup. |
 | OpenAI-compatible | `http://127.0.0.1:8080/v1` (the relay itself) | model `kllm` = whatever runs, or a model key. No key from this machine. |
 | Anthropic API | `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` | the relay; no key needed locally. |
 | Other devices | `remote_enabled: true` (or `kllm remote`), or your LAN | public tunnel / LAN to the relay's model API only, gated by `gateway_api_key` (`Authorization: Bearer` or `x-api-key`). |

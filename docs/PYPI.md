@@ -42,7 +42,7 @@ after that, requests go straight through.
 | Tool | How |
 | --- | --- |
 | Claude Code | `claude-kllm` |
-| opencode, Qwen Code, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's Connect page writes their config |
+| opencode, Continue, Qwen Code, Codex CLI, Gemini CLI, Antigravity, Cursor | the panel's Connect page writes their config |
 | OpenAI clients | base URL `http://127.0.0.1:8080/v1`, model `kllm` |
 | Anthropic clients | `ANTHROPIC_BASE_URL=http://127.0.0.1:8080` |
 

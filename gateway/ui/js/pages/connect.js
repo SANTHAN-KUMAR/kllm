@@ -24,6 +24,7 @@ export async function mount(el) {
       codex: html`<ol class="k-num-steps"><li>After setup, start Codex with the kllm profile.${row("", "codex --profile kllm")}</li><li>Or point it at the relay for one run.${row("", `OPENAI_BASE_URL=${base} OPENAI_API_KEY=${key}`)}</li></ol>`,
       agy: html`<ol class="k-num-steps"><li>Restart Antigravity after setup. Its agent can then call <code>spawn_harness_subagent</code> to start kllm workers.</li></ol>`,
       gemini: html`<ol class="k-num-steps"><li>Restart Gemini CLI after setup, then check with <code>/mcp</code>.</li></ol>`,
+      continue: html`<ol class="k-num-steps"><li>Restart Continue after setup, then pick <code>kllm (Kaggle GPU)</code> in the model dropdown.</li></ol>`,
       cursor: html`<ol class="k-num-steps"><li>Models: Settings, Models, override the OpenAI base URL.${row("", base)}</li><li>API key${row("", key)}</li></ol>`,
       openai: html`<ol class="k-num-steps"><li>Base URL${row("", base)}</li><li>API key${row("From this machine any key works. Other devices need this one.", key)}</li>
         <li>On your network${row("Reachable from other devices only when the relay listens on that address.", ep.openai_base_lan)}</li></ol>`,
