@@ -1,33 +1,24 @@
-# Examples
+# SDK Examples
 
-Three small clients that stream a reply from a running kllm gateway. The model name `kllm` means
-"whatever is running on the pool"; a model key such as `qwen3.8-27b` pins a specific one.
+Runnable examples for calling the local `kllm` relay (`http://127.0.0.1:8080`) with the official OpenAI and Anthropic SDKs in Python and Node.js.
 
-Start kllm first with `kllm` and wait for the panel to report the relay is ready.
+## Prerequisites
 
-| File | Shows |
-| --- | --- |
-| `openai_python.py` | the OpenAI Python SDK against `http://127.0.0.1:8080/v1` |
-| `anthropic_python.py` | the Anthropic Python SDK against `http://127.0.0.1:8080` |
-| `openai_node.mjs` | the OpenAI Node SDK, same endpoint |
+1. Start `kllm` (or run `kllm up`) so the relay is listening on `http://127.0.0.1:8080`
+2. Requests from `127.0.0.1` do not need an API key. Over LAN or a tunnel, set `KLLM_API_KEY` to your `gateway_api_key` from `config.yaml`
 
-## Run
+## Python
 
 ```bash
-pip install openai
-python examples/openai_python.py
-
-pip install anthropic
-python examples/anthropic_python.py
-
-npm install openai
-node examples/openai_node.mjs
+pip install openai anthropic
+python examples/openai_chat.py
+python examples/anthropic_messages.py
 ```
 
-Requests from this machine need no real key; the snippets default to the placeholder `sk-kllm-local`.
-Set `KLLM_BASE_URL` and `KLLM_API_KEY` to point the OpenAI and Node snippets elsewhere, or
-`ANTHROPIC_BASE_URL` (no `/v1`) for the Anthropic one. A relay reached from another device also needs
-the gateway key from the panel's Settings page.
+## Node.js (ESM)
 
-The first request after a model starts downloads roughly 20 GB and can take 8 to 10 minutes; the
-snippets allow 15 minutes. See [Configuration](../docs/configuration.md) for per-tool setup.
+```bash
+npm install openai @anthropic-ai/sdk
+node examples/openai_chat.mjs
+node examples/anthropic_messages.mjs
+```

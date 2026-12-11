@@ -244,7 +244,7 @@ def test_best_of_n_attempts(mgr, repo):
     async def go():
         res = await mgr.create_session({"goal": "WRITE:n.txt=1", "harness": "fake", "permission_mode": "skip",
                                         "cwd": str(repo), "attempts": 2,
-                                        "guardrails": {"verify_command": "test -f n.txt"}})
+                                        "guardrails": {"verify_command": f'"{sys.executable}" -c "import pathlib, sys; sys.exit(0 if pathlib.Path(\'n.txt\').exists() else 1)"'}})
         pid = res["id"]
         assert len(res["attempts"]) == 2
         await until(lambda: mgr.store.session(pid)["status"] == "needs_you", 30)

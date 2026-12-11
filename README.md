@@ -1,5 +1,7 @@
 <h1 align="center">kllm: free GPU LLMs for Claude Code, opencode and any OpenAI client</h1>
 
+<p align="center"><b>English</b> · <a href="docs/i18n/README.te.md">తెలుగు</a></p>
+
 <p align="center"><b>Run Qwen and any GGUF model on Kaggle's free GPUs, as a local API your coding agent can depend on.</b></p>
 
 <p align="center">
@@ -188,7 +190,7 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-Runnable Python and Node snippets: [examples/](examples/README.md).
+For complete Python and Node.js examples using both the OpenAI and Anthropic SDKs (including streaming), see [`examples/`](examples/README.md).
 
 Other devices on your network, or a public URL, can use the same API with the gateway key shown in the
 panel's Settings. See [Configuration](docs/configuration.md).
@@ -310,6 +312,7 @@ context. Nothing ran on your laptop but a 55 MB relay.
 | [How kllm works](docs/how-it-works.md) | speed tuning, loop guard, tunnel keep-alive, GPU scheduling, the long-session test |
 | [Models](docs/models.md) | choosing a model, adding one from Hugging Face, image and video endpoints |
 | [Configuration](docs/configuration.md) | every tool's setup, remote access, gateway key, file layout |
+| [Troubleshooting](docs/troubleshooting.md) | common errors (`gateway_api_key`, cold starts, `kllm doctor`, Kaggle tokens) |
 | [Contributing](#contributing) | running the tests |
 
 ### Contributing
