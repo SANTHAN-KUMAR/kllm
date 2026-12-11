@@ -66,6 +66,22 @@ def pick_model(state, want_env=None):
     return want, (min(ctx) if ctx else 32768)
 
 
+def compact_at(state, model, ctx):
+    """Auto-compact threshold: the relay's figure for this model and window (the registry's `compact_reserve`), else the
+    same rule computed locally (gateway.common.compact_window), else the dense-model default."""
+    pool = [b for b in state.get("pool") or [] if b.get("ctx") == ctx and b.get("compact_at")]
+    if model == "kllm" and pool:                       # "whatever is running": the strictest running backend
+        return min(int(b["compact_at"]) for b in pool)
+    for row in pool + list(state.get("models") or []):
+        if (row.get("model_key") or row.get("key")) == model and row.get("ctx") == ctx and row.get("compact_at"):
+            return int(row["compact_at"])
+    try:
+        from . import common
+        return common.compact_window(model, ctx)
+    except Exception:
+        return 90000 if ctx > 130000 else int(ctx * 0.84)
+
+
 def build_env(relay, model, ctx, env=None, auto_compact=None):
     """Environment variables for the claude process."""
     e = dict(os.environ if env is None else env)
@@ -189,17 +205,14 @@ def main(argv=None):
                   "To pre-warm now: 'kllm up'. Falling back to local if available.", file=sys.stderr)
     except Exception:
         pass
+    state = {}
     try:
-        model, ctx = pick_model(json.loads(_get(relay + "/admin/api/state")), want_model)
+        state = json.loads(_get(relay + "/admin/api/state"))
+        model, ctx = pick_model(state, want_model)
     except Exception:
         model, ctx = want_model or "kllm", 32768
     ctx = int(os.environ.get("KLLM_CTX") or ctx)
-    # Auto-compact window (measured in long-session runs): at 50% (65K for the 128K models) Claude Code's own
-    # "autocompact is thrashing" guard aborted read-heavy tasks; 110K needs far fewer compactions. 256K models: 150K (a 167K-token compaction took 15 min, too close to Claude Code's patience).
-    if "256k" in (model or "").lower():
-        auto_compact = 150000 if ctx > 220000 else max(8192, ctx - 20000)
-    else:
-        auto_compact = 90000 if ctx > 130000 else int(ctx * 0.84)
+    auto_compact = compact_at(state, model, ctx)
     auto_compact = int(os.environ.get("KLLM_AUTO_COMPACT_CTX") or auto_compact)
     print(f"claude-kllm: model {model}, context {ctx}, auto-compact at {auto_compact}", file=sys.stderr)
     exe = shutil.which("claude")

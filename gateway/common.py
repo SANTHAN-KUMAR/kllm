@@ -91,6 +91,28 @@ def resolve_model(key):
     m["key"] = key
     return m
 
+
+def compact_window(key, ctx, models=None):
+    """Where Claude Code should auto-compact (CLAUDE_CODE_MAX_CONTEXT_TOKENS) for model `key` serving `ctx` tokens.
+
+    A model entry with `compact_reserve: N` compacts at ctx - N: N tokens stay free for one large turn (several 12K file
+    reads) plus the summary itself. That suits models whose decode speed holds up deep in the context (sparse or hybrid
+    attention), where a compaction at 90% costs about the same as one at 50%.
+
+    Without it, the rule measured on the dense Qwen3.8-27B (docs/long_run_stability_report.md): its decode slows as the
+    context grows, and a compaction is ~5-7K summary tokens decoded at that depth, so it compacts earlier."""
+    ctx = int(ctx or 32768)
+    try:
+        m = (models if models is not None else load_models()).get(key) or {}
+    except Exception:
+        m = {}
+    reserve = m.get("compact_reserve")
+    if reserve:
+        return max(8192, ctx - int(reserve))
+    if "256k" in str(key or "").lower():
+        return 150000 if ctx > 220000 else max(8192, ctx - 20000)
+    return 90000 if ctx > 130000 else int(ctx * 0.84)
+
 # state.json is read-modified-written by several processes (CLI, the relay's panel actions,
 # the supervisor and its launch threads). One cross-process lock (flock) + a re-entrant
 # thread lock makes every mutation atomic, so concurrent updates are never lost.

@@ -51,7 +51,7 @@ done
 KLLM_MODEL="${CLI_MODEL:-${KLLM_MODEL:-}}"
 
 # Model: $KLLM_MODEL, else your default model if it is running, else whatever runs ("kllm").
-read -r M AUTO_CTX < <(curl -sf "$RELAY/admin/api/state" | KLLM_MODEL="${KLLM_MODEL:-}" python3 -c '
+read -r M AUTO_CTX RELAY_COMPACT < <(curl -sf "$RELAY/admin/api/state" | KLLM_MODEL="${KLLM_MODEL:-}" python3 -c '
 import json, os, sys
 d = json.load(sys.stdin); pool = d.get("pool", [])
 dflt = d.get("default_model")
@@ -67,13 +67,20 @@ if not ctx:   # not running yet (autoscale starts it): size for that model from 
                 ctx = [m_all[want]["ctx"]]
         except Exception:
             pass
-print(want, min(ctx) if ctx else 32768)' 2>/dev/null || echo "${KLLM_MODEL:-kllm} 32768")
+c = min(ctx) if ctx else 32768
+# the relay auto-compact figure for this model and window (registry compact_reserve); 0 = use the rule below
+rows = [b for b in pool if b.get("ctx") == c and b.get("compact_at") and (want == "kllm" or b.get("model_key") == want)]
+rows += [m for m in d.get("models", []) if m.get("key") == want and m.get("ctx") == c and m.get("compact_at")]
+print(want, c, min(int(r["compact_at"]) for r in rows) if rows else 0)' 2>/dev/null || echo "${KLLM_MODEL:-kllm} 32768 0")
+[ -n "${KLLM_CTX:-}" ] && [ "$KLLM_CTX" != "$AUTO_CTX" ] && KLLM_CTX_SET=1
 KLLM_CTX="${KLLM_CTX:-$AUTO_CTX}"
 # Auto-compact window. Measured 2026-11-01 (docs/long_run_stability_report.md): Claude Code reserves part of the window for
 # the summary and a safety buffer, so at 65K (50% of 128K) a read-heavy task refilled the headroom within 3 turns, three
 # compactions in a row, and Claude Code aborted ("Autocompact is thrashing"). At 110K the same task needed one compaction in 30+ min; 90K (2026-11-01 11:20): a single multi-file turn jumped a session from below the threshold to 130K real tokens, forcing a slow reactive compaction that Claude Code abandoned at ~10 min, so compact earlier
 # min. VRAM/host RAM are static/bounded now, so the old "memory pressure" reason for 50% no longer applies.
-if [[ "$M" == *256k* ]] || [[ "$M" == *256K* ]]; then
+if [ -z "${KLLM_CTX_SET:-}" ] && [ "${RELAY_COMPACT:-0}" -gt 0 ] 2>/dev/null; then
+  AUTO_COMPACT_CTX=$RELAY_COMPACT
+elif [[ "$M" == *256k* ]] || [[ "$M" == *256K* ]]; then
   AUTO_COMPACT_CTX=$(( KLLM_CTX > 220000 ? 150000 : KLLM_CTX - 20000 ))
 else
   AUTO_COMPACT_CTX=$(( KLLM_CTX > 130000 ? 90000 : (KLLM_CTX * 84 / 100) ))

@@ -27,7 +27,7 @@ if [ "${MODE}" = "kllm" ]; then
     fi
 
     # Detect active model and context window from relay state
-    read -r AUTO_MODEL AUTO_CTX < <(python3 -c '
+    read -r AUTO_MODEL AUTO_CTX RELAY_COMPACT < <(python3 -c '
 import json, urllib.request
 try:
     with urllib.request.urlopen("http://127.0.0.1:8080/admin/api/state", timeout=1) as resp:
@@ -38,10 +38,12 @@ try:
         ctx = [b.get("ctx") for b in pool if b.get("ctx")]
         if not ctx:
             ctx = [m["ctx"] for m in d.get("models", []) if m.get("key") == model and m.get("ctx")]
-        print(model, ctx[0] if ctx else 262144)
+        c = ctx[0] if ctx else 262144
+        rows = [r for r in pool + d.get("models", []) if (r.get("model_key") or r.get("key")) == model and r.get("ctx") == c and r.get("compact_at")]
+        print(model, c, int(rows[0]["compact_at"]) if rows else 0)
 except Exception:
-    print("qwen3.8-27b-vision-abliterated-256k 262144")
-' 2>/dev/null || echo "qwen3.8-27b-vision-abliterated-256k 262144")
+    print("qwen3.8-27b-vision-abliterated-256k 262144 0")
+' 2>/dev/null || echo "qwen3.8-27b-vision-abliterated-256k 262144 0")
 
     CTX="${KLLM_CTX:-$AUTO_CTX}"
     ACTIVE_MODEL="${KLLM_MODEL:-$AUTO_MODEL}"
@@ -80,10 +82,13 @@ except Exception:
     export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
     export CLAUDE_CODE_AUTO_MODE_SERVER="0"
     # Auto-compact window (same rule as gateway/claude_launcher.py and bin/claude-kllm; see docs/long_run_stability_report.md)
+# the relay's figure (registry compact_reserve) when it describes this exact model and window, else the dense-model rule
+if [ "${RELAY_COMPACT:-0}" -gt 0 ] 2>/dev/null && [ "$CTX" = "$AUTO_CTX" ] && [ "$ACTIVE_MODEL" = "$AUTO_MODEL" ]; then AUTO_COMPACT=$RELAY_COMPACT; else
 case "${ACTIVE_MODEL}" in
   *256k*) if [ "${CTX}" -gt 220000 ]; then AUTO_COMPACT=150000; else AUTO_COMPACT=$(( CTX - 20000 )); fi ;;
   *)      if [ "${CTX}" -gt 130000 ]; then AUTO_COMPACT=90000; else AUTO_COMPACT=$(( CTX * 84 / 100 )); fi ;;
 esac
+fi
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${KLLM_AUTO_COMPACT_CTX:-$AUTO_COMPACT}"
 # cap one file read (12K tokens) so a single multi-file turn cannot jump past the compaction threshold and the window
 export CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS:-12000}"

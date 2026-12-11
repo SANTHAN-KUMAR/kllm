@@ -348,6 +348,7 @@ async def admin_state():
         pool.append({"account": account, "user": b.get("user"), "model_key": b.get("model_key"),
                      "url": b.get("url"), "healthy": (s.get("health") or {}).get(account, {}).get("ok", True),
                      "mins_left": left, "ctx": b.get("ctx"),
+                     "compact_at": common.compact_window(b.get("model_key"), b.get("ctx"), models) if b.get("ctx") else None,
                      "up_min": int((time.time() - (b.get("ready_at") or b.get("started", time.time()))) // 60),
                      "replaced_by": b.get("replaced_by"), "rpm": ROUTER.rpm("kaggle:" + account),
                      "res": telemetry.HUB.summary(account)})
@@ -400,6 +401,7 @@ async def admin_state():
                       "quota_limit_h": round(common.quota_total(a["name"], s) / 3600, 1)} for a in cfg["accounts"]],
         "models": [{"key": k, "hf": m.get("hf", ""), "quant": m.get("quant"), "vram_gb": m.get("vram_gb"),
                     "ctx": m.get("ctx"), "desc": m.get("desc", ""), "tags": m.get("tags", []),
+                    "compact_at": common.compact_window(k, m.get("ctx"), models) if m.get("ctx") else None,
                     "kind": media.kind(m), "runtime": media.runtime(m)}
                    for k, m in models.items()],
         "pool": pool, "pending": pending,

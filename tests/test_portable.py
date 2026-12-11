@@ -122,3 +122,26 @@ def test_claude_launcher_parse_model_arg():
     model, ctx = cl.pick_model(st, m)
     assert model == "x-qwen36-512k" and ctx == 524288
 
+
+
+def test_compact_window_reserve_and_dense_rule():
+    reg = {"flat": {"ctx": 262144, "compact_reserve": 32768}, "dense": {"ctx": 131072}}
+    # a model whose decode stays flat with depth compacts near its window
+    assert common.compact_window("flat", 262144, reg) == 262144 - 32768
+    assert common.compact_window("flat", 20000, reg) == 8192          # never below the floor
+    # dense models keep the measured rule
+    assert common.compact_window("dense", 131072, reg) == 90000
+    assert common.compact_window("dense", 98304, reg) == int(98304 * 0.84)
+    assert common.compact_window("x-256k", 262144, reg) == 150000
+    assert common.compact_window("x-256k", 200000, reg) == 180000
+
+
+def test_claude_launcher_compact_at_prefers_relay_figure():
+    st = {"pool": [{"model_key": "flat", "ctx": 262144, "compact_at": 229376},
+                   {"model_key": "dense", "ctx": 262144, "compact_at": 150000}],
+          "models": [{"key": "idle", "ctx": 131072, "compact_at": 120000}]}
+    assert cl.compact_at(st, "flat", 262144) == 229376
+    assert cl.compact_at(st, "kllm", 262144) == 150000                # any backend: the strictest
+    assert cl.compact_at(st, "idle", 131072) == 120000                # not running: registry row
+    assert cl.compact_at(st, "flat", 100000) == 84000                 # other window (KLLM_CTX): the rule, not the relay figure
+    assert cl.compact_at({}, "nothing-known", 98304) == int(98304 * 0.84)
